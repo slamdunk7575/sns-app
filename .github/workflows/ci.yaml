@@ -14,8 +14,8 @@ jobs:
   build:
     # ubuntu 서버는 github 에서 제공
     runs-on: ubuntu-24.04
-    # GITHUB_TOKEN 권한 설정 (contents 는 read 만 주고 GHCR 에는 write 권한 설정)
-    # GITHUB_TOKEN 는 github actions 가 job 이 실행될때 자동으로 부여하는 임시 시크릿 정보
+    # GITHUB_TOKEN 권한 설정 (contents(sns-app repository 코드)는 read 만 주고 GHCR 에는 write 권한 설정)
+    # GITHUB_TOKEN 는 github actions 이 각 job 이 실행될때 자동으로 발급하는 임시 시크릿 정보
     permissions:
       contents: read
       packages: write
@@ -45,6 +45,7 @@ jobs:
         # GITHUB_SHA, $GITHUB_OUTPUT 은 github actions 가 자동으로 제공하는 환경변수
         # GITHUB_SHA 는 이번 커밋 대상의 커밋의 해쉬값
         # GITHUB_SHA 앞의 7자리를 자르고 GITHUB_OUTPUT 변수에 저장
+        # 위의 image-tag 값에 steps.meta.outputs.version 로 사용
         run: echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Build & Push image
@@ -54,6 +55,7 @@ jobs:
             -Djib.to.auth.username=${{ github.actor }} \
             -Djib.to.auth.password=${{ secrets.GITHUB_TOKEN }}
 # GHCR 에 이미지를 올리기 위해선 권한이 필요하여 인증할 수 있는 username, password 전달
+# password 에는 github 워크플로우가 실행되면서 만들어진 GITHUB_TOKEN 전달
 
 
   update-manifest:
@@ -71,8 +73,9 @@ jobs:
           IMAGE_TAG="${{ needs.build.outputs.image-tag }}"
           sed -i "s|image: .*sns-app.*|image: ${{ env.IMAGE }}:${IMAGE_TAG}|" k8s/sns-app/app.yaml
 # 이전 build job 에서 만든 IMAGE_TAG 값을 가지고 와서 (예: needs.build.outputs.image-tag)
-# k8s/sns-app/app.yaml 파일의 image: .*sns-app.* 태그의 정규화 값을 찾아서 새로운 image 태그 값으로 변경하겠다는 의미
-# 예: image: springboot-sns:latest -> image: ghcr.io/slamdunk7575/sns-app:1234abc
+# k8s/sns-app/app.yaml 파일의(sns-devops에 있음) image: .*sns-app.* 태그의 정규화 값을 찾아서 새로운 image 태그 값으로 변경하겠다는 의미
+# sed 리눅스 명령어 사용법: s|찾을 내용|바꿀 내용|
+# 예: image: ghcr.io/slamdunk7575/sns-app:latest -> image: ghcr.io/slamdunk7575/sns-app:1234abc
 
       - name: Commit & Push
         run: |
